@@ -6,6 +6,9 @@ Export a Power BI-ready star schema from data/hungrly.db to data/powerbi/.
     dim_step           8 funnel steps with sort order
     dim_date           calendar table (mark as date table in Power BI)
     opportunity_sizing output of sql/05_revenue_impact.sql (for the "Fix it" page)
+    abandoner_recovery 7-day recovery of abandoned carts (abandoned vs deferred)
+
+All money columns are INR.
 
 Run:  python src/export_powerbi.py
 """
@@ -38,12 +41,12 @@ def main() -> None:
 
     fact = pd.read_sql_query("SELECT * FROM vw_session_funnel", con)
     fact["customer_type"] = fact.pop("is_new_user").map({1: "New", 0: "Returning"})
-    fact["is_plus_member"] = fact["is_plus_member"].map({1: "Plus", 0: "Standard"})
+    fact["is_plus_member"] = fact["is_plus_member"].map({1: "Hungrly One", 0: "Standard"})
     fact["channel"] = fact["platform"].str.endswith("App").map({True: "App", False: "Web"})
     fact["fee_ratio_band"] = fact["fee_ratio"].map(fee_band)
     fact["basket_band"] = pd.cut(
-        fact["cart_subtotal"], [0, 10, 15, 20, 30, 50, 10_000], right=False,
-        labels=["01. <€10", "02. €10-15", "03. €15-20", "04. €20-30", "05. €30-50", "06. €50+"],
+        fact["cart_subtotal"], [0, 150, 199, 299, 450, 700, 1_000_000], right=False,
+        labels=["01. <₹150", "02. ₹150-198", "03. ₹199-298", "04. ₹299-449", "05. ₹450-699", "06. ₹700+"],
     ).astype("string")
     fact["promo_outcome"] = fact["promo_status"].str.replace(r" - .*", "", regex=True)
     fact["has_small_order_fee"] = (fact["small_order_fee"] > 0).map({True: "Yes", False: "No"})
@@ -73,6 +76,7 @@ def main() -> None:
 
     opp = pd.read_sql_query(load_queries()["opportunity_sizing"], con)
     opp.to_csv(OUT / "opportunity_sizing.csv", index=False)
+    pd.read_sql_query(load_queries()["abandoner_recovery_7d"], con).to_csv(OUT / "abandoner_recovery.csv", index=False)
     con.close()
 
     for p in sorted(OUT.glob("*.csv")):

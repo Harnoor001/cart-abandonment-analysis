@@ -63,12 +63,25 @@ def source_note(fig, text: str = "Source: Hungrly clickstream, Apr-Sep 2026 (185
     fig.text(0.01, y, text, color=MUTED, fontsize=8.5, ha="left", va="top")
 
 
-def eur(x: float) -> str:
-    if abs(x) >= 1e6:
-        return f"€{x / 1e6:.2f}M"
-    if abs(x) >= 1e3:
-        return f"€{x / 1e3:.0f}K"
-    return f"€{x:,.0f}"
+def indian_group(n: float) -> str:
+    """12345678 -> '1,23,45,678' (Indian digit grouping: lakh / crore)."""
+    s = f"{abs(round(n)):.0f}"
+    head, tail = s[:-3], s[-3:]
+    while len(head) > 2:
+        tail = head[-2:] + "," + tail
+        head = head[:-2]
+    out = (head + "," + tail) if head else tail
+    return ("-" if n < 0 else "") + out
+
+
+def inr(x: float, digits: int = 2) -> str:
+    """Compact INR in Indian units: ₹1.81 Cr, ₹17.4 L, ₹45,300."""
+    a = abs(x)
+    if a >= 1e7:
+        return f"₹{x / 1e7:.{digits}f} Cr"
+    if a >= 1e5:
+        return f"₹{x / 1e5:.1f} L"
+    return f"₹{indian_group(x)}"
 
 
 def save(fig, name: str, folder) -> None:

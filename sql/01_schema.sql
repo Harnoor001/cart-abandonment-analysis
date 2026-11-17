@@ -37,10 +37,10 @@ CREATE TABLE carts (
     session_id       TEXT PRIMARY KEY REFERENCES sessions(session_id),
     primary_category TEXT,
     items_in_cart    INTEGER,
-    cart_subtotal    REAL,             -- EUR, before fees & discount
+    cart_subtotal    REAL,             -- INR, before fees & discount
     delivery_fee     REAL,
-    service_fee      REAL,
-    small_order_fee  REAL,
+    service_fee      REAL,             -- platform fee (incl. GST on fees)
+    small_order_fee  REAL,             -- small-cart fee below the INR 199 threshold
     promo_status     TEXT,             -- No Promo / Applied / Failed - <reason>
     discount_amount  REAL,
     order_total      REAL,             -- what the customer sees at Order Review
@@ -120,6 +120,10 @@ SELECT  s.session_id,
         c.promo_status,
         c.discount_amount,
         c.order_total,
+        -- Platform revenue per order (INR). Assumption: 18% merchant commission
+        -- on the basket + all customer fees - coupon discount (platform-funded).
+        ROUND(0.18 * c.cart_subtotal + c.delivery_fee + c.service_fee + c.small_order_fee
+              - c.discount_amount, 2)                               AS platform_revenue,
         c.delivery_eta_min,
         c.payment_method,
         f.furthest_step,

@@ -37,8 +37,8 @@ SELECT  furthest_step                                          AS step_number,
         exit_step,
         COUNT(*)                                               AS abandoned_carts,
         ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 1)     AS share_of_all_abandonments_pct,
-        ROUND(SUM(abandoned_value), 0)                         AS abandoned_gmv_eur,
-        ROUND(AVG(order_total), 2)                             AS avg_basket_total_eur,
+        ROUND(SUM(abandoned_value), 0)                         AS abandoned_gmv_inr,
+        ROUND(AVG(order_total), 2)                             AS avg_basket_total_inr,
         RANK() OVER (ORDER BY COUNT(*) DESC)                   AS rank_by_volume
 FROM    vw_session_funnel
 WHERE   abandoned_cart = 1
@@ -53,14 +53,14 @@ SELECT  COUNT(*)                                                          AS tot
         ROUND(100.0 * SUM(converted) / COUNT(*), 1)                       AS session_conversion_pct,
         ROUND(100.0 * SUM(abandoned_cart)
               / SUM(CASE WHEN furthest_step >= 2 THEN 1 ELSE 0 END), 1)   AS cart_abandonment_pct,
-        ROUND(SUM(CASE WHEN converted = 1 THEN order_total END), 0)       AS gmv_eur,
-        ROUND(AVG(CASE WHEN converted = 1 THEN order_total END), 2)       AS aov_eur,
-        ROUND(SUM(abandoned_value), 0)                                    AS abandoned_gmv_eur
+        ROUND(SUM(CASE WHEN converted = 1 THEN order_total END), 0)       AS gmv_inr,
+        ROUND(AVG(CASE WHEN converted = 1 THEN order_total END), 2)       AS aov_inr,
+        ROUND(SUM(abandoned_value), 0)                                    AS abandoned_gmv_inr
 FROM    vw_session_funnel;
 
 
 -- name: weekly_trend
--- Is the problem stable or getting worse? (weeks start Monday)
+-- Is the problem stable or getting worse? (weeks start Monday, full weeks only)
 SELECT  DATE(session_date, '-' || ((CAST(STRFTIME('%w', session_date) AS INTEGER) + 6) % 7) || ' days') AS week_start,
         SUM(CASE WHEN furthest_step >= 2 THEN 1 ELSE 0 END)                AS carts,
         SUM(converted)                                                     AS orders,
@@ -70,4 +70,5 @@ SELECT  DATE(session_date, '-' || ((CAST(STRFTIME('%w', session_date) AS INTEGER
               / SUM(CASE WHEN furthest_step >= 6 THEN 1 ELSE 0 END), 1)    AS order_review_exit_pct
 FROM    vw_session_funnel
 GROUP BY week_start
+HAVING  COUNT(DISTINCT session_date) = 7          -- drop partial first / last weeks
 ORDER BY week_start;

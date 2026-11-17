@@ -8,15 +8,17 @@
 
   const $ = (s) => document.querySelector(s);
   const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  const int = d3.format(',');
+  const int = (v) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(v);   // 1,23,456
   const pct = (v, d = 1) => (+v).toFixed(d) + '%';
   const share = (v, d = 1) => (v * 100).toFixed(d) + '%';
-  const eur = (v) => {
+  // INR in Indian units: ₹1.81 Cr (crore = 1,00,00,000), ₹17.4 L (lakh = 1,00,000), ₹45,300
+  const inr = (v) => {
     const a = Math.abs(v);
-    if (a >= 1e6) return '€' + (v / 1e6).toFixed(2) + 'M';
-    if (a >= 1e3) return '€' + Math.round(v / 1e3) + 'K';
-    return '€' + Math.round(v);
+    if (a >= 1e7) return '₹' + (v / 1e7).toFixed(2) + ' Cr';
+    if (a >= 1e5) return '₹' + (v / 1e5).toFixed(1) + ' L';
+    return '₹' + int(Math.round(v));
   };
+  const rs = (v) => '₹' + int(Math.round(v));
   const strip = (s) => String(s).replace(/^\d+\.\s*/, '');
   const ANNUAL = 365 / 183;
   const STEP_COLS = ['Add to Cart', 'Cart View', 'Checkout Start', 'Delivery Details', 'Order Review', 'Payment'];
@@ -82,22 +84,22 @@
     const k = D.kpis;
     const review = D.funnel.find((r) => r.step_label === 'Payment');
     const exitReview = D.exits.find((r) => r.exit_step === 'Order Review');
-    const reviewAnnual = exitReview.abandoned_gmv_eur * ANNUAL;
+    const reviewAnnual = exitReview.abandoned_gmv_inr * ANNUAL;
     const top2 = D.opportunity.filter((o) => o.step === 'Order Review');
-    const lo = d3.sum(top2, (o) => o.gmv_annual_30pct_closure_eur), hi = d3.sum(top2, (o) => o.gmv_annual_full_closure_eur);
+    const lo = d3.sum(top2, (o) => o.gmv_annual_30pct_closure_inr), hi = d3.sum(top2, (o) => o.gmv_annual_full_closure_inr);
     const lead = $('#lead');
     lead.innerHTML = '';
     const add = (txt, cls) => { const s = document.createElement(cls ? 'span' : 'span'); if (cls) s.className = cls; s.textContent = txt; lead.appendChild(s); };
     add('Customers leave at '); add('Order Review', 'hl'); add(', the first screen that shows the real price. ');
     const b1 = document.createElement('b'); b1.textContent = pct(review.step_dropoff_pct) + ' of everyone who reaches it walks away'; lead.appendChild(b1);
-    add(', which is ' + eur(reviewAnnual) + ' of baskets a year. Showing fees and promo eligibility earlier is worth ');
-    const b2 = document.createElement('b'); b2.textContent = eur(lo) + '–' + eur(hi) + ' of GMV a year'; lead.appendChild(b2);
+    add(', which is ' + inr(reviewAnnual) + ' of baskets a year. Showing fees and coupon eligibility on the cart is worth ');
+    const b2 = document.createElement('b'); b2.textContent = inr(lo) + '–' + inr(hi) + ' of GMV a year'; lead.appendChild(b2);
     add('.');
 
     const tiles = [
       { l: 'Exit rate at Order Review', v: pct(review.step_dropoff_pct), s: 'Worst step in checkout', lead: true },
-      { l: 'Baskets abandoned there / year', v: eur(reviewAnnual), s: int(exitReview.abandoned_carts) + ' carts in 6 months' },
-      { l: 'Recoverable by the top 2 fixes', v: eur(lo), s: 'GMV / year, planning case (ceiling ' + eur(hi) + ')' },
+      { l: 'Baskets abandoned there / year', v: inr(reviewAnnual), s: int(exitReview.abandoned_carts) + ' carts in 6 months' },
+      { l: 'Recoverable by the top 2 fixes', v: inr(lo), s: 'GMV / year, planning case (ceiling ' + inr(hi) + ')' },
       { l: 'Cart abandonment', v: pct(k.cart_abandonment_pct), s: int(k.orders) + ' orders from ' + int(k.sessions_with_cart) + ' carts' },
     ];
     $('#kpis').replaceChildren(...tiles.map((t) => {
@@ -159,15 +161,15 @@
 
   function drawExits() {
     const el = $('#exit-chart');
-    const rows = D.exits.map((r) => ({ ...r, value: r.abandoned_gmv_eur * ANNUAL }));
+    const rows = D.exits.map((r) => ({ ...r, value: r.abandoned_gmv_inr * ANNUAL }));
     const key = state.exitMode === 'value' ? 'value' : 'abandoned_carts';
-    const fmt = state.exitMode === 'value' ? eur : int;
+    const fmt = state.exitMode === 'value' ? inr : int;
     const top = d3.greatest(rows, (r) => r[key]);
     const rowH = 40, H = rows.length * rowH;
     const { svg, W } = svgIn(el, H);
     el.replaceChildren(svg.node());
     const labW = textWidth(svg, rows.map((r) => r.exit_step)) + 12;
-    const valW = textWidth(svg, ['€1.20M  (31%)']) + 10;
+    const valW = textWidth(svg, ['₹1.81 Cr  (29%)']) + 10;
     const x = d3.scaleLinear([0, top[key]], [0, Math.max(40, W - labW - valW)]);
     const g = svg.selectAll('g').data(rows).join('g').attr('transform', (d, i) => `translate(0,${i * rowH})`);
     g.append('text').attr('x', labW - 12).attr('y', rowH / 2).attr('dy', '.35em').attr('text-anchor', 'end').attr('class', 'ink').text((d) => d.exit_step);
@@ -175,7 +177,7 @@
       .attr('width', (d) => Math.max(2, x(d[key])))
       .attr('fill', (d) => (d === top ? css('--orange') : css('--blue-soft'))),
       (d) => [d.exit_step, [['Abandoned carts (6 mo)', int(d.abandoned_carts)], ['Share of abandonments', pct(d.share_of_all_abandonments_pct)],
-        ['Basket value / year', eur(d.value)], ['Avg basket', '€' + d.avg_basket_total_eur.toFixed(2)]]]);
+        ['Basket value / year', inr(d.value)], ['Avg basket', rs(d.avg_basket_total_inr)]]]);
     g.append('text').attr('x', (d) => labW + x(d[key]) + 6).attr('y', rowH / 2).attr('dy', '.35em').attr('class', 'ink')
       .text((d) => fmt(d[key]) + (key === 'abandoned_carts' ? '  (' + Math.round(d.share_of_all_abandonments_pct) + '%)' : ''));
   }
@@ -237,8 +239,8 @@
     const plat = Object.fromEntries(D.segment_summary.filter((r) => r.dimension === 'Platform').map((r) => [r.segment, r]));
     const dev = Object.fromEntries(D.segment_summary.filter((r) => r.dimension === 'Device').map((r) => [r.segment, r]));
     $('#seg-sub').textContent = `By device, abandonment barely differs (Mobile ${pct(dev.Mobile.cart_abandonment_pct)} vs Desktop ${pct(dev.Desktop.cart_abandonment_pct)}). ` +
-      `By platform it does: Mobile Web abandons ${pct(plat['Mobile Web'].cart_abandonment_pct)} of carts vs ${pct(plat['iOS App'].cart_abandonment_pct)} on iOS, ` +
-      `leaking at Payment and at the forced sign-up on Checkout Start. The orange outline marks each view's most unusual cell.`;
+      `By platform it does: Mobile Web abandons ${pct(plat['Mobile Web'].cart_abandonment_pct)} of carts vs ${pct(plat['Android App'].cart_abandonment_pct)} on the Android app, ` +
+      `leaking at Payment (no one-tap UPI) and at the OTP sign-up wall on Checkout Start. The orange outline marks each view's most unusual cell.`;
   }
 
   function drawHourly() {
@@ -303,21 +305,23 @@
     const H = 280, m = { t: 14, r: 12, b: 34, l: 40 };
     const { svg, W } = svgIn(el, H);
     el.replaceChildren(svg.node());
-    const x = d3.scaleLinear([5, 45], [m.l, W - m.r]);
-    const y = d3.scaleLinear([0, 0.85], [H - m.b, m.t]);
+    const C = D.currency, T = C.small_cart_threshold;
+    const x = d3.scaleLinear([C.bin_min, C.bin_max], [m.l, W - m.r]);
+    const y = d3.scaleLinear([0, 0.9], [H - m.b, m.t]);
     y.ticks(4).forEach((t) => {
       svg.append('line').attr('class', 'gridline').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(t)).attr('y2', y(t));
       svg.append('text').attr('x', m.l - 6).attr('y', y(t)).attr('dy', '.35em').attr('text-anchor', 'end').attr('class', 'muted').attr('font-size', 11).text(Math.round(t * 100) + '%');
     });
-    [5, 10, 15, 20, 25, 30, 35, 40, 45].forEach((t) => svg.append('text').attr('x', x(t)).attr('y', H - m.b + 18).attr('text-anchor', 'middle')
-      .attr('class', 'muted').attr('font-size', 11).text(t === 45 ? '€45+' : '€' + t));
+    const ticks = W < 420 ? [100, 200, 300, 400, 500, 600] : [100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600];
+    ticks.forEach((t) => svg.append('text').attr('x', x(t)).attr('y', H - m.b + 18).attr('text-anchor', 'middle')
+      .attr('class', 'muted').attr('font-size', 11).text(t === C.bin_max ? '₹' + t + '+' : '₹' + t));
     svg.append('path').datum(rows).attr('d', d3.area().x((r) => x(r.bin)).y0((r) => y(r.lo)).y1((r) => y(r.hi))).attr('fill', css('--blue')).attr('opacity', 0.14);
-    svg.append('line').attr('x1', x(15)).attr('x2', x(15)).attr('y1', m.t).attr('y2', H - m.b).attr('stroke', css('--orange')).attr('stroke-width', 1.5).attr('stroke-dasharray', '4 3');
-    svg.append('text').attr('x', x(15) + 6).attr('y', m.t + 4).attr('dy', '.7em').attr('class', 'ink').attr('font-size', 12).text('€15 small-order fee threshold');
+    svg.append('line').attr('x1', x(T)).attr('x2', x(T)).attr('y1', m.t).attr('y2', H - m.b).attr('stroke', css('--orange')).attr('stroke-width', 1.5).attr('stroke-dasharray', '4 3');
+    svg.append('text').attr('x', x(T) + 6).attr('y', m.t + 4).attr('dy', '.7em').attr('class', 'ink').attr('font-size', 12).text('₹' + T + ' small-cart fee threshold');
     svg.append('path').datum(rows).attr('d', d3.line().x((r) => x(r.bin)).y((r) => y(r.rate))).attr('fill', 'none').attr('stroke', css('--blue')).attr('stroke-width', 2).attr('stroke-linejoin', 'round');
     hover(svg.append('g').selectAll('circle').data(rows).join('circle').attr('cx', (r) => x(r.bin)).attr('cy', (r) => y(r.rate)).attr('r', 3.5)
-      .attr('fill', (r) => (r.bin < 15 ? css('--orange') : css('--blue'))).attr('stroke', css('--panel')).attr('stroke-width', 1.5),
-      (r) => [(r.bin === 45 ? '€45+' : '€' + r.bin + '–' + (r.bin + 1)) + ' basket', [['Exit at Order Review', share(r.rate)], ['95% CI', share(r.lo, 0) + '–' + share(r.hi, 0)], ['Users', int(r.n)]]]);
+      .attr('fill', (r) => (r.bin < T ? css('--orange') : css('--blue'))).attr('stroke', css('--panel')).attr('stroke-width', 1.5),
+      (r) => [(r.bin === C.bin_max ? '₹' + r.bin + '+' : '₹' + r.bin + '–' + (r.bin + C.bin - 1)) + ' basket', [['Exit at Order Review', share(r.rate)], ['95% CI', share(r.lo, 0) + '–' + share(r.hi, 0)], ['Users', int(r.n)]]]);
   }
 
   function columns(el, rows, label, value, accent, tipFn, H = 280) {
@@ -342,14 +346,14 @@
   function drawFee() {
     columns($('#fee-chart'), D.fee_ratio, (r) => strip(r.fee_ratio_band), (r) => r.review_exit_pct, (r) => r.review_exit_pct >= 40,
       (r) => ['Fees ' + strip(r.fee_ratio_band) + ' of basket', [['Exit at Order Review', pct(r.review_exit_pct)], ['Users', int(r.reached_review)],
-        ['Avg basket', '€' + r.avg_subtotal_eur.toFixed(2)], ['Avg fees', '€' + r.avg_fees_eur.toFixed(2)]]]);
+        ['Avg basket', rs(r.avg_subtotal_inr)], ['Avg fees', rs(r.avg_fees_inr)]]]);
   }
   function drawPromo() {
-    const order = ['Applied', 'No Promo', 'Failed - Category Excluded', 'Failed - Expired', 'Failed - Min Spend Not Met'];
+    const order = ['Applied', 'No Promo', 'Failed - Category Excluded', 'Failed - Expired', 'Failed - Min Order Not Met'];
     const rows = order.map((o) => D.promo.find((r) => r.promo_status === o)).filter(Boolean);
-    columns($('#promo-chart'), rows, (r) => r.promo_status.replace('Failed - ', 'Failed: ').replace('No Promo', 'No promo'), (r) => r.review_exit_pct,
+    columns($('#promo-chart'), rows, (r) => r.promo_status.replace('Failed - ', 'Failed: ').replace('No Promo', 'No coupon'), (r) => r.review_exit_pct,
       (r) => r.promo_status.startsWith('Failed'),
-      (r) => [r.promo_status, [['Exit at Order Review', pct(r.review_exit_pct)], ['Users', int(r.reached_review)], ['Basket value lost (6 mo)', eur(r.abandoned_gmv_eur)]]], 260);
+      (r) => [r.promo_status, [['Exit at Order Review', pct(r.review_exit_pct)], ['Users', int(r.reached_review)], ['Basket value lost (6 mo)', inr(r.abandoned_gmv_inr)]]], 260);
   }
   function drawDrivers() {
     const el = $('#driver-chart');
@@ -379,7 +383,7 @@
     big.append(c.odds_ratio_category_only.toFixed(1) + '× → ' + c.odds_ratio_with_controls.toFixed(2) + '×');
     const p = document.createElement('p');
     p.textContent = `On its own, ${c.category} looks like the riskiest category (odds of leaving at Order Review ${c.odds_ratio_category_only.toFixed(1)}× Groceries). ` +
-      `Once fees and promo outcome are controlled for, the effect disappears (${c.odds_ratio_with_controls.toFixed(2)}×, n = ${int(c.n)}). Small baskets are the problem, not the menu, so the fix is how fees are shown, not the category.`;
+      `Once fees and coupon outcome are controlled for, the effect disappears (${c.odds_ratio_with_controls.toFixed(2)}×, n = ${int(c.n)}). Small baskets are the problem, not the menu, so the fix is how fees are shown, not the category.`;
     box.append(big, p);
   }
 
@@ -387,31 +391,32 @@
   const gap = $('#gap');
   gap.addEventListener('input', () => { state.gap = gap.value / 100; drawImpact(); });
   function drawImpact() {
-    const rows = [...D.opportunity].sort((a, b) => b.gmv_annual_full_closure_eur - a.gmv_annual_full_closure_eur);
+    const rows = [...D.opportunity].sort((a, b) => b.gmv_annual_full_closure_inr - a.gmv_annual_full_closure_inr);
     const g0 = state.gap;
     $('#gap-out').textContent = Math.round(g0 * 100) + '%';
-    $('#gap-total').textContent = eur(d3.sum(rows, (r) => r.gmv_annual_full_closure_eur) * g0);
+    $('#gap-total').textContent = inr(d3.sum(rows, (r) => r.gmv_annual_full_closure_inr) * g0);
+    $('#gap-revenue').textContent = inr(d3.sum(rows, (r) => r.revenue_annual_full_closure_inr) * g0) + ' platform revenue / year';
     $('#gap-orders').textContent = int(Math.round(d3.sum(rows, (r) => r.orders_recoverable_6m_full) * ANNUAL * g0)) + ' extra orders / year';
     const el = $('#opp-chart');
     const rowH = 50, H = rows.length * rowH;
     const { svg, W } = svgIn(el, H);
     el.replaceChildren(svg.node());
     const labW = Math.min(W * 0.4, textWidth(svg, rows.map((r) => r.opportunity)) + 14);
-    const endW = textWidth(svg, ['€149K of €497K']) + 12;
-    const x = d3.scaleLinear([0, rows[0].gmv_annual_full_closure_eur], [0, Math.max(40, W - labW - endW)]);
+    const endW = textWidth(svg, ['₹17.4 L of ₹58.1 L']) + 12;
+    const x = d3.scaleLinear([0, rows[0].gmv_annual_full_closure_inr], [0, Math.max(40, W - labW - endW)]);
     const g = svg.selectAll('g').data(rows).join('g').attr('transform', (d, i) => `translate(0,${i * rowH})`);
     const lt = g.append('text').attr('x', labW - 14).attr('y', rowH / 2 - 6).attr('text-anchor', 'end').attr('class', 'ink');
     lt.append('tspan').text((d) => d.opportunity);
     lt.append('tspan').attr('x', labW - 14).attr('dy', 15).attr('class', 'muted').attr('font-size', 11).text((d) => 'at ' + d.step);
     const tipF = (d) => [d.opportunity + ' · ' + d.step, [['Users affected (6 mo)', int(d.sessions_affected_6m)], ['Exit vs benchmark', pct(d.segment_exit_pct) + ' vs ' + pct(d.benchmark_exit_pct)],
-      ['Relative risk', d.relative_risk.toFixed(2) + '×'], ['At ' + Math.round(g0 * 100) + '% closure', eur(d.gmv_annual_full_closure_eur * g0)], ['Ceiling', eur(d.gmv_annual_full_closure_eur)]]];
-    hover(g.append('rect').attr('x', labW).attr('y', 12).attr('height', rowH - 24).attr('rx', 4).attr('width', (d) => x(d.gmv_annual_full_closure_eur)).attr('fill', css('--blue-soft')), tipF);
-    hover(g.append('rect').attr('x', labW).attr('y', 12).attr('height', rowH - 24).attr('rx', 4).attr('width', (d) => Math.max(g0 > 0 ? 2 : 0, x(d.gmv_annual_full_closure_eur * g0))).attr('fill', css('--blue')), tipF);
-    g.append('text').attr('x', (d) => labW + x(d.gmv_annual_full_closure_eur) + 8).attr('y', rowH / 2).attr('dy', '.35em').attr('class', 'ink')
-      .text((d) => eur(d.gmv_annual_full_closure_eur * g0) + ' of ' + eur(d.gmv_annual_full_closure_eur));
+      ['Relative risk', d.relative_risk.toFixed(2) + '×'], ['At ' + Math.round(g0 * 100) + '% closure', inr(d.gmv_annual_full_closure_inr * g0) + ' GMV'], ['Platform revenue', inr(d.revenue_annual_full_closure_inr * g0)], ['Ceiling (GMV)', inr(d.gmv_annual_full_closure_inr)]]];
+    hover(g.append('rect').attr('x', labW).attr('y', 12).attr('height', rowH - 24).attr('rx', 4).attr('width', (d) => x(d.gmv_annual_full_closure_inr)).attr('fill', css('--blue-soft')), tipF);
+    hover(g.append('rect').attr('x', labW).attr('y', 12).attr('height', rowH - 24).attr('rx', 4).attr('width', (d) => Math.max(g0 > 0 ? 2 : 0, x(d.gmv_annual_full_closure_inr * g0))).attr('fill', css('--blue')), tipF);
+    g.append('text').attr('x', (d) => labW + x(d.gmv_annual_full_closure_inr) + 8).attr('y', rowH / 2).attr('dy', '.35em').attr('class', 'ink')
+      .text((d) => inr(d.gmv_annual_full_closure_inr * g0) + ' of ' + inr(d.gmv_annual_full_closure_inr));
   }
   function drawOppTable() {
-    const rows = [...D.opportunity].sort((a, b) => b.gmv_annual_full_closure_eur - a.gmv_annual_full_closure_eur);
+    const rows = [...D.opportunity].sort((a, b) => b.gmv_annual_full_closure_inr - a.gmv_annual_full_closure_inr);
     const t = $('#opp-table');
     t.innerHTML = '<thead><tr><th>Leak</th><th>Problem segment</th><th>Benchmark</th><th class="n">Exit</th><th class="n">Benchmark exit</th><th class="n">Relative risk</th><th class="n">Users (6 mo)</th></tr></thead>';
     const tb = document.createElement('tbody');
@@ -422,6 +427,15 @@
       tb.appendChild(tr);
     });
     t.appendChild(tb);
+  }
+
+  function drawRecovery() {
+    const all = (D.recovery || []).find((r) => r.exit_step === 'All');
+    if (!all) return;
+    const rev = D.recovery.find((r) => r.exit_step === 'Order Review');
+    $('#recovery-note').textContent = `Abandoned or just deferred? Only ${pct(all.recovered_7d_pct)} of abandoned carts are followed by an order from the same customer ` +
+      `within 7 days (${pct(rev.recovered_7d_pct)} at Order Review, about ${Math.round(all.avg_hours_to_order / 24 * 10) / 10} days later), so the leak is real. ` +
+      `Revenue = 18% merchant commission + customer fees − coupon discount (an assumption). Figures are for this 185K-session sample and scale with traffic.`;
   }
 
   // ---------- 05 plan ----------
@@ -457,7 +471,7 @@
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((data) => {
       D = data;
-      drawHero(); buildFunnelFilter(); buildDimTabs(); drawPayTable(); drawConfound(); drawOppTable(); drawAB();
+      drawHero(); buildFunnelFilter(); buildDimTabs(); drawPayTable(); drawConfound(); drawOppTable(); drawRecovery(); drawAB();
       drawAll();
       $('#stamp').textContent = 'Data exported ' + D.generated_at + ' · period ' + D.period.start + ' to ' + D.period.end + '.';
       if (REPO_URL) { const a = document.createElement('a'); a.href = REPO_URL; a.textContent = 'Source code on GitHub →'; $('#repo-link').appendChild(a); }

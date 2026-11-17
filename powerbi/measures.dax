@@ -31,7 +31,9 @@ Cart Abandonment % =
 DIVIDE ( [Abandoned Carts], [Carts] )
 
 
-// ---------- Money --------------------------------------------------------
+// ---------- Money (all INR) ----------------------------------------------
+// Set the model's currency format to ₹ (Format > Currency > ₹ English (India))
+// so cards show Indian digit grouping (12,34,567). Use [INR Compact] for labels.
 
 GMV =
 CALCULATE ( SUM ( fact_sessions[order_total] ), fact_sessions[converted] = 1 )
@@ -47,6 +49,14 @@ DATEDIFF ( MIN ( fact_sessions[session_date] ), MAX ( fact_sessions[session_date
 
 Abandoned Basket Value (Annualised) =
 DIVIDE ( [Abandoned Basket Value] * 365, [Days in Period] )
+
+// Platform revenue = 18% merchant commission + customer fees - coupon discount
+// (column computed in vw_session_funnel; the commission rate is an assumption)
+Platform Revenue =
+CALCULATE ( SUM ( fact_sessions[platform_revenue] ), fact_sessions[converted] = 1 )
+
+Take Rate % =
+DIVIDE ( [Platform Revenue], [GMV] )
 
 
 // ---------- Funnel (use with dim_step[step_label] on the axis) -----------
@@ -126,10 +136,16 @@ VAR _t =
         "@value", [Abandoned Value at Step (Annualised)]
     )
 VAR _top = TOPN ( 1, _t, [@rate], DESC )
+VAR _v = MAXX ( _top, [@value] )
+VAR _inr =
+    SWITCH ( TRUE (),
+        _v >= 1e7, "₹" & FORMAT ( _v / 1e7, "0.00" ) & " Cr",
+        _v >= 1e5, "₹" & FORMAT ( _v / 1e5, "0.0" ) & " L",
+        "₹" & FORMAT ( _v, "#,##0" ) )
 RETURN
     MAXX ( _top, dim_step[step_label] ) & " is the biggest leak: "
         & FORMAT ( MAXX ( _top, [@rate] ), "0.0%" ) & " of users leave there ("
-        & FORMAT ( MAXX ( _top, [@value] ), "€#,0,K" ) & " of baskets a year)"
+        & _inr & " of baskets a year)"
 
 
 // ---------- Step-specific exit rates (use with segment axes) --------------
@@ -179,14 +195,35 @@ RETURN DIVIDE ( [Cart Abandonment %], _all ) * 100
 // Power BI generates the table 'Gap Closure' and measure [Gap Closure Value].
 
 Recoverable GMV (Annual) =
-SUM ( opportunity_sizing[gmv_annual_full_closure_eur] ) * [Gap Closure Value]
+SUM ( opportunity_sizing[gmv_annual_full_closure_inr] ) * [Gap Closure Value]
 
 Recoverable Orders (Annual) =
 SUM ( opportunity_sizing[orders_recoverable_6m_full] ) * 365 / 183 * [Gap Closure Value]
 
+Recoverable Platform Revenue (Annual) =
+SUM ( opportunity_sizing[revenue_annual_full_closure_inr] ) * [Gap Closure Value]
+
+// Compact INR label in lakh / crore for any money measure: swap the inner measure
+INR Compact (Recoverable GMV) =
+VAR _v = [Recoverable GMV (Annual)]
+RETURN
+    SWITCH ( TRUE (),
+        _v >= 1e7, "₹" & FORMAT ( _v / 1e7, "0.00" ) & " Cr",
+        _v >= 1e5, "₹" & FORMAT ( _v / 1e5, "0.0" ) & " L",
+        "₹" & FORMAT ( _v, "#,##0" ) )
+
 Recoverable GMV Label =
 "At " & FORMAT ( [Gap Closure Value], "0%" ) & " gap closure the 5 fixes recover "
-    & FORMAT ( [Recoverable GMV (Annual)], "€#,0,K" ) & " GMV / year"
+    & [INR Compact (Recoverable GMV)] & " GMV / year"
+
+
+// ---------- Abandoned vs deferred (table: abandoner_recovery) ---------------
+
+7-Day Recovery % =
+DIVIDE (
+    CALCULATE ( SUM ( abandoner_recovery[ordered_within_7d] ), abandoner_recovery[exit_step] <> "All" ),
+    CALCULATE ( SUM ( abandoner_recovery[abandoned_carts] ), abandoner_recovery[exit_step] <> "All" )
+)
 
 
 // ---------- Field parameter: one visual, five ways to slice ----------------

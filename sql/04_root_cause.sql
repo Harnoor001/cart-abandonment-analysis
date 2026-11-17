@@ -18,8 +18,8 @@ SELECT  CASE
         COUNT(*)                                                           AS reached_review,
         SUM(CASE WHEN furthest_step = 6 THEN 1 ELSE 0 END)                 AS exited_at_review,
         ROUND(100.0 * SUM(CASE WHEN furthest_step = 6 THEN 1 ELSE 0 END) / COUNT(*), 1) AS review_exit_pct,
-        ROUND(AVG(cart_subtotal), 2)                                       AS avg_subtotal_eur,
-        ROUND(AVG(total_fees), 2)                                          AS avg_fees_eur
+        ROUND(AVG(cart_subtotal), 2)                                       AS avg_subtotal_inr,
+        ROUND(AVG(total_fees), 2)                                          AS avg_fees_inr
 FROM    vw_session_funnel
 WHERE   furthest_step >= 6
 GROUP BY fee_ratio_band
@@ -27,18 +27,19 @@ ORDER BY fee_ratio_band;
 
 
 -- name: review_exit_by_basket_size
--- Small baskets trigger the small-order fee: the sharpest cliff.
+-- Small baskets trigger the small-cart fee (below ₹199): the sharpest cliff.
+-- ₹199-298 pays no small-cart fee but sits below the ₹299 coupon minimum.
 SELECT  CASE
-            WHEN cart_subtotal < 10 THEN '01. < EUR 10'
-            WHEN cart_subtotal < 15 THEN '02. EUR 10-15'
-            WHEN cart_subtotal < 20 THEN '03. EUR 15-20'
-            WHEN cart_subtotal < 30 THEN '04. EUR 20-30'
-            WHEN cart_subtotal < 50 THEN '05. EUR 30-50'
-            ELSE                         '06. EUR 50+'
+            WHEN cart_subtotal < 150 THEN '01. < ₹150'
+            WHEN cart_subtotal < 199 THEN '02. ₹150-198'
+            WHEN cart_subtotal < 299 THEN '03. ₹199-298'
+            WHEN cart_subtotal < 450 THEN '04. ₹299-449'
+            WHEN cart_subtotal < 700 THEN '05. ₹450-699'
+            ELSE                          '06. ₹700+'
         END                                                                AS basket_band,
         COUNT(*)                                                           AS reached_review,
         ROUND(100.0 * SUM(CASE WHEN small_order_fee > 0 THEN 1 ELSE 0 END) / COUNT(*), 1) AS pct_with_small_order_fee,
-        ROUND(AVG(total_fees), 2)                                          AS avg_fees_eur,
+        ROUND(AVG(total_fees), 2)                                          AS avg_fees_inr,
         ROUND(100.0 * AVG(fee_ratio), 1)                                   AS avg_fee_ratio_pct,
         ROUND(100.0 * SUM(CASE WHEN furthest_step = 6 THEN 1 ELSE 0 END) / COUNT(*), 1) AS review_exit_pct
 FROM    vw_session_funnel
@@ -53,7 +54,7 @@ SELECT  promo_status,
         COUNT(*)                                                           AS reached_review,
         SUM(CASE WHEN furthest_step = 6 THEN 1 ELSE 0 END)                 AS exited_at_review,
         ROUND(100.0 * SUM(CASE WHEN furthest_step = 6 THEN 1 ELSE 0 END) / COUNT(*), 1) AS review_exit_pct,
-        ROUND(SUM(CASE WHEN furthest_step = 6 THEN order_total ELSE 0 END), 0) AS abandoned_gmv_eur
+        ROUND(SUM(CASE WHEN furthest_step = 6 THEN order_total ELSE 0 END), 0) AS abandoned_gmv_inr
 FROM    vw_session_funnel
 WHERE   furthest_step >= 6
 GROUP BY promo_status

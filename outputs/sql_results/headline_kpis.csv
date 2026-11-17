@@ -1,2 +1,2 @@
-total_sessions,sessions_with_cart,orders,session_conversion_pct,cart_abandonment_pct,gmv_eur,aov_eur,abandoned_gmv_eur
-185000,126378,52774,28.5,58.2,1857997.0,35.21,2297713.0
+total_sessions,sessions_with_cart,orders,session_conversion_pct,cart_abandonment_pct,gmv_inr,aov_inr,abandoned_gmv_inr
+185000,126607,49644,26.8,60.8,26410952.0,532.01,36662038.0

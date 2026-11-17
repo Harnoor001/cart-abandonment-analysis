@@ -22,6 +22,8 @@ from run_sql_analysis import load_queries
 ROOT = Path(__file__).resolve().parents[1]
 DB = ROOT / "data" / "hungrly.db"
 OUT = ROOT / "web" / "data" / "dashboard.json"
+BIN, BIN_MIN, BIN_MAX = 20, 60, 600          # basket-curve bins (INR)
+SMALL_CART_THRESHOLD, COUPON_MIN_ORDER = 199, 299
 
 
 def records(df: pd.DataFrame) -> list[dict]:
@@ -37,10 +39,10 @@ def main() -> None:
         "SELECT * FROM vw_session_funnel WHERE furthest_step >= 2", con
     )
 
-    # Order Review exit by 1-euro basket bin (the small-order-fee curve)
+    # Order Review exit by ₹20 basket bin (the small-cart-fee curve); 600 = ₹600+
     rev = df[df.furthest_step >= 6].copy()
     rev["exit"] = rev.furthest_step.eq(6)
-    rev["bin"] = np.floor(rev.cart_subtotal).clip(5, 45).astype(int)
+    rev["bin"] = (np.floor(rev.cart_subtotal / BIN) * BIN).clip(BIN_MIN, BIN_MAX).astype(int)
     curve = rev.groupby("bin").agg(n=("exit", "size"), exits=("exit", "sum")).reset_index()
     lo, hi = proportion_confint(curve.exits, curve.n, method="wilson")
     curve["rate"], curve["lo"], curve["hi"] = curve.exits / curve.n, lo, hi
@@ -63,7 +65,7 @@ def main() -> None:
         "fee_ratio_10pp": "Fees +10 pp of basket",
         "promo_failed": "Promo code failed",
         "promo_applied": "Promo applied",
-        "is_plus_member": "Plus member (free delivery)",
+        "is_plus_member": "Hungrly One member (free delivery)",
         "is_new_user": "New customer",
         "late_night": "Late night (23–04)",
     }
@@ -73,9 +75,9 @@ def main() -> None:
          "ci_low": float(ci.loc[k, 0]), "ci_high": float(ci.loc[k, 1]), "p_value": float(model.pvalues[k])}
         for k, lab in labels.items()
     ]
-    key = "C(primary_category, Treatment('Groceries'))[T.Desserts & Coffee]"
+    key = "C(primary_category, Treatment('Groceries'))[T.Desserts & Beverages]"
     confounding = {
-        "category": "Desserts & Coffee",
+        "category": "Desserts & Beverages",
         "odds_ratio_category_only": float(np.exp(naive.params[key])),
         "odds_ratio_with_controls": float(np.exp(model.params[key])),
         "n": int(model.nobs),
@@ -95,6 +97,8 @@ def main() -> None:
     payload = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "period": {"start": "2026-04-01", "end": "2026-09-30", "days": 183},
+        "currency": {"code": "INR", "symbol": "₹", "small_cart_threshold": SMALL_CART_THRESHOLD,
+                     "coupon_min_order": COUPON_MIN_ORDER, "bin": BIN, "bin_min": BIN_MIN, "bin_max": BIN_MAX},
         "kpis": records(sql("headline_kpis"))[0],
         "funnel": records(sql("funnel_overview")),
         "exits": records(sql("exit_screen_ranking")),
@@ -106,6 +110,7 @@ def main() -> None:
         "basket_curve": records(curve[["bin", "n", "rate", "lo", "hi"]]),
         "promo": records(sql("review_exit_by_promo")),
         "opportunity": records(sql("opportunity_sizing")),
+        "recovery": records(sql("abandoner_recovery_7d")),
         "drivers": drivers,
         "confounding": confounding,
         "ab_test": {"baseline_cvr": p0, "daily_carts": daily_carts, "power": power},

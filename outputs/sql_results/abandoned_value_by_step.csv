@@ -1,7 +1,7 @@
-exit_step,step_number,abandoned_carts,abandoned_gmv_6m_eur,abandoned_gmv_annualised_eur,share_of_abandoned_gmv_pct
-Order Review,6,22954,603559.0,1203821.0,26.3
-Cart View,3,14595,485109.0,967567.0,21.1
-Add to Cart,2,13175,432931.0,863496.0,18.8
-Checkout Start,4,9706,321004.0,640254.0,14.0
-Delivery Details,5,7677,260148.0,518875.0,11.3
-Payment,7,5497,194961.0,388857.0,8.5
+exit_step,step_number,abandoned_carts,abandoned_gmv_6m_inr,abandoned_gmv_annualised_inr,share_of_abandoned_gmv_pct
+Cart View,3,18711,9250832.0,18451113.0,25.2
+Order Review,6,22250,9072862.0,18096146.0,24.7
+Add to Cart,2,13177,6603285.0,13170486.0,18.0
+Checkout Start,4,9434,4722338.0,9418871.0,12.9
+Delivery Details,5,8226,4262236.0,8501181.0,11.6
+Payment,7,5165,2750485.0,5485940.0,7.5

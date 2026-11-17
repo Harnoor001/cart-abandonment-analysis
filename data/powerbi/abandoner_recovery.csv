@@ -1,0 +1,8 @@
+exit_step,step_number,abandoned_carts,ordered_within_7d,recovered_7d_pct,avg_hours_to_order,unrecovered_value_inr
+Add to Cart,2,12593,1758,14.0,60.0,5439264.0
+Cart View,3,17951,2563,14.3,62.6,7627285.0
+Checkout Start,4,9111,1031,11.3,64.0,4042416.0
+Delivery Details,5,7927,1123,14.2,63.0,3530200.0
+Order Review,6,21318,2988,14.0,63.5,7487853.0
+Payment,7,4921,721,14.7,60.2,2257816.0
+All,99,73821,10184,13.8,62.4,30384834.0

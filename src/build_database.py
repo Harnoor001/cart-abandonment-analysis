@@ -19,13 +19,14 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS ix_events_name    ON events(event_name)",
     "CREATE INDEX IF NOT EXISTS ix_sessions_user  ON sessions(user_id)",
     "CREATE INDEX IF NOT EXISTS ix_orders_session ON orders(session_id)",
+    "CREATE INDEX IF NOT EXISTS ix_orders_user    ON orders(user_id, order_ts)",
 ]
 
 
 def main() -> None:
     DB.unlink(missing_ok=True)
     con = sqlite3.connect(DB)
-    con.executescript((ROOT / "sql" / "01_schema.sql").read_text())
+    con.executescript((ROOT / "sql" / "01_schema.sql").read_text(encoding="utf-8"))
 
     for t in TABLES:
         df = pd.read_csv(RAW / f"{t}.csv")

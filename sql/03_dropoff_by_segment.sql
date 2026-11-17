@@ -50,8 +50,8 @@ SELECT  dimension,
         SUM(abandoned_cart)                                  AS abandoned_carts,
         ROUND(100.0 * SUM(abandoned_cart) / COUNT(*), 1)     AS cart_abandonment_pct,
         ROUND(100.0 * SUM(abandoned_cart) / COUNT(*) / (SELECT rate FROM overall), 0) AS index_vs_overall,
-        ROUND(SUM(abandoned_value), 0)                       AS abandoned_gmv_eur,
-        ROUND(AVG(order_total), 2)                           AS avg_basket_eur
+        ROUND(SUM(abandoned_value), 0)                       AS abandoned_gmv_inr,
+        ROUND(AVG(order_total), 2)                           AS avg_basket_inr
 FROM    seg
 GROUP BY dimension, segment
 ORDER BY dimension, cart_abandonment_pct DESC;
@@ -73,6 +73,7 @@ ORDER BY session_hour;
 
 -- name: platform_payment_failures
 -- Payment step: are failures concentrated on one platform / method?
+-- (mobile web has only UPI collect + card OTP redirect; apps have UPI intent)
 SELECT  platform,
         payment_method,
         COUNT(*)                                                      AS reached_payment,

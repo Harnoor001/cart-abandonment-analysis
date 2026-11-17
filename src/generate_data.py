@@ -1,22 +1,24 @@
 """
 Generate a realistic synthetic clickstream dataset for "Hungrly", a fictional
-European food & grocery delivery app.
+Indian food & grocery delivery app operating in six metros. All money is in
+Indian rupees (INR, ₹).
 
 The data simulates 6 months (Apr-Sep 2026) of sessions moving through an
 8-step checkout funnel. Behavioural drivers are deliberately embedded so the
 analysis has real signal to find (and noise to fight through):
 
-  * Fee shock        - delivery/service/small-order fees are revealed only at
-                       the Order Review step; abandonment there rises with the
-                       fee-to-basket ratio.
-  * Broken promises  - promo codes that fail (expired, min-spend not met,
+  * Fee shock        - delivery / platform / small-cart fees are revealed only
+                       at the Order Review step; abandonment there rises with
+                       the fee-to-basket ratio.
+  * Broken promises  - coupons that fail (expired, min order value not met,
                        category excluded) spike abandonment at Order Review.
-  * Login wall       - new users on web are forced to create an account at
-                       Checkout Start (no guest checkout).
-  * Long ETAs        - late-night and peak-dinner orders get long delivery
-                       ETAs / no slots at Delivery Details.
-  * Payment friction - mobile web has no wallet pay (Apple/Google Pay) and a
-                       3-D Secure redirect, so card payments fail more often.
+  * Login wall       - new users on web must verify a phone number with an
+                       OTP at Checkout Start (no guest checkout).
+  * Long ETAs        - late-night, peak-dinner and monsoon-rain orders get long
+                       delivery ETAs at Delivery Details.
+  * Payment friction - mobile web has no one-tap UPI intent (only the slower
+                       "UPI collect" request) and cards go through an OTP
+                       redirect, so online payments fail more often there.
 
 Run:  python src/generate_data.py
 Out:  data/raw/*.csv
@@ -49,29 +51,37 @@ STEPS = [
     (8, "order_placed", "Order Placed"),
 ]
 
-CITIES = {  # city: (share, base delivery fee EUR, ETA multiplier)
-    "Berlin": (0.24, 1.99, 1.00),
-    "Paris": (0.22, 2.49, 1.10),
-    "Madrid": (0.17, 1.79, 0.95),
-    "Amsterdam": (0.13, 2.29, 0.90),
-    "Milan": (0.13, 1.99, 1.05),
-    "Dublin": (0.11, 2.99, 1.15),
+CITIES = {  # city: (share, base delivery fee INR, ETA multiplier)
+    "Bengaluru": (0.24, 29, 1.10),
+    "Mumbai": (0.22, 35, 1.15),
+    "Delhi NCR": (0.20, 32, 1.05),
+    "Hyderabad": (0.13, 25, 0.95),
+    "Pune": (0.11, 25, 0.95),
+    "Chennai": (0.10, 27, 1.00),
 }
 
-CATEGORIES = {  # category: (share, lognormal median basket EUR, sigma)
-    "Fast Food": (0.27, 17.0, 0.40),
-    "Restaurants": (0.24, 31.0, 0.38),
-    "Groceries": (0.21, 44.0, 0.45),
-    "Desserts & Coffee": (0.11, 12.5, 0.38),
-    "Pharmacy & Beauty": (0.09, 24.0, 0.45),
-    "Alcohol & Drinks": (0.08, 33.0, 0.40),
+CATEGORIES = {  # category: (share, lognormal median basket INR, sigma)
+    "Fast Food": (0.27, 260, 0.40),
+    "Restaurants": (0.24, 480, 0.38),
+    "Groceries": (0.21, 680, 0.45),
+    "Desserts & Beverages": (0.11, 190, 0.38),
+    "Pharmacy & Personal Care": (0.09, 370, 0.45),
+    "Meat & Fish": (0.08, 510, 0.40),
 }
 
-PLATFORMS = {  # platform: (share, device_type)
-    "iOS App": (0.33, "Mobile"),
-    "Android App": (0.27, "Mobile"),
-    "Mobile Web": (0.25, "Mobile"),
-    "Desktop Web": (0.12, "Desktop"),
+# Fee & coupon rules (INR)
+SMALL_CART_THRESHOLD = 199     # carts below this pay a small-cart fee ...
+SMALL_CART_FEE_CAP = 50        # ... of (threshold - subtotal), capped
+FREE_DELIVERY_GROCERY = 599    # groceries deliver free above this
+PLUS_FREE_DELIVERY_MIN = 199   # Hungrly One members: free delivery above this
+COUPON_MIN_ORDER = 299         # typical coupon minimum order value
+COUPON_PCT, COUPON_CAP = 0.20, 120  # "20% off up to ₹120"
+
+PLATFORMS = {  # platform: (share, device_type) - Android-heavy, as in India
+    "Android App": (0.46, "Mobile"),
+    "iOS App": (0.15, "Mobile"),
+    "Mobile Web": (0.26, "Mobile"),
+    "Desktop Web": (0.10, "Desktop"),
     "Tablet App": (0.03, "Tablet"),
 }
 
@@ -111,13 +121,16 @@ users["activity"] = rng.pareto(1.6, N_USERS) + 1
 days = pd.date_range(START.normalize(), END.normalize(), freq="D")
 dow_w = np.array([0.88, 0.86, 0.92, 0.98, 1.18, 1.25, 1.13])  # Mon..Sun
 trend = np.linspace(0.92, 1.10, len(days))  # gentle growth
-summer_dip = 1 - 0.08 * np.exp(-((np.arange(len(days)) - 125) / 14) ** 2)  # Aug holidays
-day_w = dow_w[days.dayofweek] * trend * summer_dip
+# South-west monsoon (mid-Jun to mid-Sep): ~40% of days are rain days. People
+# order more when it rains, but riders are scarce: rain surge fee + longer ETAs.
+monsoon = (days >= "2026-06-15") & (days <= "2026-09-15")
+rain_day = monsoon & (rng.random(len(days)) < 0.40)
+day_w = dow_w[days.dayofweek] * trend * np.where(rain_day, 1.12, 1.0)
 session_day = rng.choice(len(days), size=N_SESSIONS, p=day_w / day_w.sum())
 
-hour_w = np.array([
-    1.6, 1.1, 0.6, 0.3, 0.2, 0.2, 0.4, 0.9, 1.4, 1.8, 2.6, 4.6,
-    6.3, 5.4, 3.2, 2.6, 3.0, 4.6, 7.4, 8.6, 7.6, 5.4, 3.6, 2.4,
+hour_w = np.array([  # lunch 12-14, late Indian dinner peak 20-22
+    1.8, 1.2, 0.6, 0.3, 0.2, 0.2, 0.4, 0.8, 1.3, 1.7, 2.3, 3.6,
+    5.8, 6.0, 4.2, 2.8, 2.9, 3.6, 4.8, 6.6, 8.4, 8.8, 6.0, 3.2,
 ])
 session_hour = rng.choice(24, size=N_SESSIONS, p=hour_w / hour_w.sum())
 session_start = (
@@ -155,7 +168,8 @@ is_desktop = (s["platform"] == "Desktop Web").to_numpy()
 is_new = s["is_new_user"].to_numpy()
 is_plus = s["is_plus_member"].to_numpy()
 late_night = (hour >= 23) | (hour <= 4)
-dinner_peak = (hour >= 18) & (hour <= 20) & (dow >= 4)
+dinner_peak = (hour >= 20) & (hour <= 22) & (dow >= 4)
+is_rain = rain_day[(s["session_start"].dt.normalize() - START.normalize()).dt.days.to_numpy()]
 
 # --------------------------------------------------------------------------
 # Basket attributes (decided up front; only observed once a cart exists)
@@ -166,19 +180,22 @@ cat = np.where(late_night & (rng.random(n) < 0.35), "Fast Food", cat)
 s["primary_category"] = cat
 median = np.array([CATEGORIES[c][1] for c in cat])
 sigma = np.array([CATEGORIES[c][2] for c in cat])
-subtotal = np.round(np.exp(np.log(median) + sigma * rng.standard_normal(n)), 2)
-subtotal = np.clip(subtotal, 4.5, 260)
+subtotal = np.round(np.exp(np.log(median) + sigma * rng.standard_normal(n)))
+subtotal = np.clip(subtotal, 69, 4000)
 s["cart_subtotal"] = subtotal
-s["items_in_cart"] = np.maximum(1, np.round(subtotal / rng.uniform(6, 11, n))).astype(int)
+s["items_in_cart"] = np.maximum(1, np.round(subtotal / rng.uniform(90, 160, n))).astype(int)
 
 base_fee = s["city"].map({k: v[1] for k, v in CITIES.items()}).to_numpy()
 distance_km = np.round(rng.gamma(2.2, 1.3, n), 1)
-delivery_fee = base_fee + np.where(distance_km > 4, 1.0, 0) + np.where(distance_km > 7, 1.5, 0)
-delivery_fee = delivery_fee + np.where(dinner_peak | late_night, 1.0, 0.0)  # surge
-delivery_fee = np.where((cat == "Groceries") & (subtotal >= 40), 0.0, delivery_fee)  # free over 40
-delivery_fee = np.where(is_plus & (subtotal >= 15), 0.0, delivery_fee)
-service_fee = np.clip(np.round(subtotal * 0.06, 2), 0.49, 2.99)
-small_order_fee = np.where(subtotal < 15, np.round(15 - subtotal, 2).clip(0, 4.0), 0.0)
+delivery_fee = base_fee + np.where(distance_km > 4, 15, 0) + np.where(distance_km > 7, 20, 0)
+delivery_fee = delivery_fee + np.where(dinner_peak | late_night, 15, 0)  # peak-hour surge
+delivery_fee = delivery_fee + np.where(is_rain, 20, 0)                   # rain surge
+delivery_fee = np.where((cat == "Groceries") & (subtotal >= FREE_DELIVERY_GROCERY), 0, delivery_fee)
+delivery_fee = np.where(is_plus & (subtotal >= PLUS_FREE_DELIVERY_MIN), 0, delivery_fee)
+# platform fee (incl. GST on fees): ~5% of basket, floor ₹7, cap ₹39
+service_fee = np.clip(np.round(subtotal * 0.05), 7, 39)
+small_order_fee = np.where(subtotal < SMALL_CART_THRESHOLD,
+                           (SMALL_CART_THRESHOLD - subtotal).clip(0, SMALL_CART_FEE_CAP), 0)
 s["distance_km"] = distance_km
 s["delivery_fee"] = np.round(delivery_fee, 2)
 s["service_fee"] = service_fee
@@ -189,16 +206,16 @@ fee_ratio = (total_fees / s["cart_subtotal"]).to_numpy()
 # promo codes: arrive with campaign; validity decided by rules
 promo_p = s["traffic_source"].map({k: v[1] for k, v in SOURCES.items()}).to_numpy()
 has_promo = rng.random(n) < promo_p
-min_spend_fail = has_promo & (subtotal < 20) & (rng.random(n) < 0.55)
+min_spend_fail = has_promo & (subtotal < COUPON_MIN_ORDER) & (rng.random(n) < 0.55)
 expired_fail = has_promo & ~min_spend_fail & (rng.random(n) < 0.11)
-excluded_fail = has_promo & ~min_spend_fail & ~expired_fail & np.isin(cat, ["Alcohol & Drinks", "Pharmacy & Beauty"]) & (rng.random(n) < 0.6)
+excluded_fail = has_promo & ~min_spend_fail & ~expired_fail & np.isin(cat, ["Meat & Fish", "Pharmacy & Personal Care"]) & (rng.random(n) < 0.6)
 promo_status = np.full(n, "No Promo", dtype=object)
 promo_status[has_promo] = "Applied"
-promo_status[min_spend_fail] = "Failed - Min Spend Not Met"
+promo_status[min_spend_fail] = "Failed - Min Order Not Met"
 promo_status[expired_fail] = "Failed - Expired"
 promo_status[excluded_fail] = "Failed - Category Excluded"
 promo_failed = np.char.startswith(promo_status.astype(str), "Failed")
-discount = np.where(promo_status == "Applied", np.round(np.minimum(subtotal * 0.20, 10.0), 2), 0.0)
+discount = np.where(promo_status == "Applied", np.round(np.minimum(subtotal * COUPON_PCT, COUPON_CAP)), 0)
 s["promo_status"] = promo_status
 s["discount_amount"] = discount
 s["order_total"] = np.round(s["cart_subtotal"] + total_fees - s["discount_amount"], 2)
@@ -206,16 +223,18 @@ s["order_total"] = np.round(s["cart_subtotal"] + total_fees - s["discount_amount
 # delivery ETA (minutes)
 eta_mult = s["city"].map({k: v[2] for k, v in CITIES.items()}).to_numpy()
 eta = (22 + distance_km * 3.2) * eta_mult + np.where(dinner_peak, 14, 0) + np.where(late_night, 17, 0)
-eta = eta + np.where(cat == "Groceries", 8, 0) + rng.normal(0, 6, n)
+eta = eta + np.where(is_rain, 9, 0) + np.where(cat == "Groceries", 8, 0) + rng.normal(0, 6, n)
 s["delivery_eta_min"] = np.clip(np.round(eta), 12, 110).astype(int)
 eta = s["delivery_eta_min"].to_numpy()
 
-# payment method chosen
+# payment method chosen. Apps support one-tap UPI intent; mobile web only has
+# "UPI collect" (type your UPI ID, switch apps, approve before the timer runs out).
 pm = np.empty(n, dtype=object)
 r = rng.random(n)
-pm[is_app] = np.where(r[is_app] < 0.52, "Apple / Google Pay", np.where(r[is_app] < 0.84, "Card", "PayPal"))
-pm[~is_app] = np.where(r[~is_app] < 0.66, "Card", np.where(r[~is_app] < 0.93, "PayPal", "Apple / Google Pay"))
-pm[is_mweb & (pm == "Apple / Google Pay")] = "Card"  # wallet pay not supported on mobile web
+pm[is_app] = np.where(r[is_app] < 0.62, "UPI", np.where(r[is_app] < 0.80, "Card",
+                      np.where(r[is_app] < 0.90, "Wallet / Pay Later", "Cash on Delivery")))
+pm[~is_app] = np.where(r[~is_app] < 0.48, "UPI", np.where(r[~is_app] < 0.80, "Card",
+                       np.where(r[~is_app] < 0.88, "Wallet / Pay Later", "Cash on Delivery")))
 s["payment_method"] = pm
 
 # --------------------------------------------------------------------------
@@ -235,15 +254,18 @@ login_wall = is_new & ~is_app
 p_details = sigmoid(2.55 - 1.85 * login_wall - 0.45 * (is_new & is_app) + noise())
 # 5 -> 6  delivery details: long ETAs / no slots
 p_review = sigmoid(2.75 - 0.042 * np.maximum(eta - 35, 0) - 0.55 * late_night
-                   - 0.50 * (cat == "Alcohol & Drinks") + noise())  # age-verification step
+                   - 0.50 * (cat == "Meat & Fish") + noise())  # limited delivery slots
 # 6 -> 7  order review: fees + promo revealed here
-p_pay = sigmoid(2.05 - 5.2 * np.minimum(fee_ratio, 0.6) - 1.55 * promo_failed
+p_pay = sigmoid(1.85 - 5.2 * np.minimum(fee_ratio, 0.6) - 1.55 * promo_failed
                 + 0.30 * (promo_status == "Applied") + 0.45 * is_plus
                 + 0.25 * ~is_new - 0.25 * late_night + noise())
-# 7 -> 8  payment: wallet pay on app, card + 3DS redirect on mobile web
+# 7 -> 8  payment: UPI intent on app vs UPI collect + card OTP redirect on mobile web
 pay_fail_p = np.select(
-    [pm == "Apple / Google Pay", (pm == "Card") & is_mweb, pm == "Card", pm == "PayPal"],
-    [0.03, 0.24, 0.10, 0.07], 0.08,
+    [pm == "Cash on Delivery",
+     (pm == "UPI") & is_app, (pm == "UPI") & is_mweb, pm == "UPI",
+     (pm == "Card") & is_mweb, pm == "Card",
+     pm == "Wallet / Pay Later"],
+    [0.01, 0.04, 0.26, 0.12, 0.22, 0.10, 0.07], 0.08,
 )
 payment_failed_first = rng.random(n) < pay_fail_p
 retry_success = rng.random(n) < np.where(is_mweb, 0.38, 0.62)

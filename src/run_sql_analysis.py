@@ -27,7 +27,7 @@ def load_queries() -> dict[str, str]:
     """Return {query_name: sql} for every named block in sql/0[2-9]*.sql."""
     queries = {}
     for path in sorted(SQL_DIR.glob("0[2-9]_*.sql")):
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         marks = list(NAME_RE.finditer(text))
         for i, m in enumerate(marks):
             end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
