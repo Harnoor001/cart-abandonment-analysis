@@ -17,7 +17,10 @@ in the cart) are worth an estimated **₹23.7 L–₹79.0 L of GMV (₹7.7 L–�
 > **Reading ₹ figures.** Indian units throughout: **L = lakh** (₹1,00,000) and **Cr = crore** (₹1,00,00,000). ₹1.81 Cr = ₹18.1 million.
 
 ![Checkout funnel](reports/figures/01_checkout_funnel.png)
-
+### 👤 About the author
+**Harnoor Singh Khalsa** · B.E. Computer Engineering, Thapar Institute of Engineering & Technology (2027)
+Open to **Data Analyst / Data Engineer / ML internships from Jan 2027** and **2027 full-time roles** · anywhere in India or remote
+[LinkedIn](https://www.linkedin.com/in/harnoor1699) · [GitHub](https://github.com/Harnoor001) · sharnoor998@gmail.com
 ---
 
 ## Contents
